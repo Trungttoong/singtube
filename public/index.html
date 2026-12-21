@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SingTube — Tìm nhạc YouTube & Tập hát theo lời</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" id="brandHome" title="Về trang đầu">
+      <div class="brand-icon" aria-hidden="true">🎤</div>
+      <div class="brand-text">
+        <span class="brand-name">SingTube</span>
+        <span class="brand-tag">Tập hát cùng lời</span>
+      </div>
+    </div>
+
+    <form class="search-form" id="searchForm">
+      <input
+        type="text"
+        id="searchInput"
+        class="search-input"
+        placeholder="Tìm bài hát, ca sĩ, karaoke hoặc dán link YouTube..."
+        autocomplete="off"
+      />
+      <button type="submit" class="search-btn" id="searchBtn">
+        <span>Tìm kiếm</span>
+      </button>
+    </form>
+
+    <div class="topbar-actions">
+      <button type="button" class="icon-pill-btn" id="toggleSavedBtn" title="Bài hát đã lưu & gần đây">
+        <span>❤️</span>
+        <span class="btn-label">Đã lưu</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Saved & Recent Drawer -->
+  <section class="saved-bar hidden" id="savedBar">
+    <div class="saved-tabs">
+      <button type="button" class="tab-btn active" data-tab="favorites">❤️ Yêu thích</button>
+      <button type="button" class="tab-btn" data-tab="recent">🕒 Gần đây</button>
+      <button type="button" class="close-saved-btn" id="closeSavedBtn">✕</button>
+    </div>
+    <div class="saved-list" id="savedList"></div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Column: Video + Practice Tools + Search Results -->
+    <section class="left-col">
+      <!-- Welcome / Empty state before selecting a video -->
+      <div class="welcome-card" id="welcomeCard">
+        <div class="welcome-glow"></div>
+        <h1>Tìm bài hát yêu thích và tập hát ngay 🎶</h1>
+        <p>
+          Tìm video trực tiếp như YouTube, tự động hiện lời bài hát đồng bộ bên cạnh,
+          chỉnh tốc độ chậm lại để tập và lặp đoạn điệp khúc dễ dàng.
+        </p>
+        <div class="quick-chips">
+          <button type="button" class="chip" data-query="Nàng Thơ Hoàng Dũng">Nàng Thơ - Hoàng Dũng</button>
+          <button type="button" class="chip" data-query="Nơi Này Có Anh Sơn Tùng M-TP">Nơi Này Có Anh</button>
+          <button type="button" class="chip" data-query="Mang Tiền Về Cho Mẹ Đen">Mang Tiền Về Cho Mẹ</button>
+          <button type="button" class="chip" data-query="See Tình Hoàng Thùy Linh">See Tình</button>
+          <button type="button" class="chip" data-query="Perfect Ed Sheeran">Perfect - Ed Sheeran</button>
+          <button type="button" class="chip" data-query="Nàng Thơ karaoke tone nam">Karaoke tone nam</button>
+        </div>
+      </div>
+
+      <!-- Player Section (hidden until a video is chosen) -->
+      <div class="player-section hidden" id="playerSection">
+        <div class="video-wrapper">
+          <div id="ytPlayer"></div>
+        </div>
+
+        <div class="now-playing-bar">
+          <div class="now-playing-meta">
+            <h2 id="currentTitle" class="current-title">Chưa chọn bài hát</h2>
+            <div class="current-sub">
+              <span id="currentAuthor"></span>
+              <span class="dot">•</span>
+              <a id="openYoutubeLink" href="#" target="_blank" rel="noopener">Mở trên YouTube ↗</a>
+            </div>
+          </div>
+          <button type="button" class="fav-btn" id="favoriteBtn" title="Lưu vào Yêu thích">
+            🤍
+          </button>
+        </div>
+
+        <!-- Singing Practice Toolbar -->
+        <div class="practice-bar">
+          <div class="practice-group">
+            <span class="group-label">Tua</span>
+            <button type="button" class="tool-btn" id="seekBackBtn">-5s</button>
+            <button type="button" class="tool-btn" id="seekFwdBtn">+5s</button>
+          </div>
+
+          <div class="practice-group">
+            <span class="group-label">Tốc độ</span>
+            <div class="speed-pills" id="speedPills">
+              <button type="button" class="tool-btn speed-btn" data-rate="0.75">0.75x</button>
+              <button type="button" class="tool-btn speed-btn" data-rate="0.85">0.85x</button>
+              <button type="button" class="tool-btn speed-btn active" data-rate="1">1x</button>
+              <button type="button" class="tool-btn speed-btn" data-rate="1.15">1.15x</button>
+            </div>
+          </div>
+
+          <div class="practice-group loop-group">
+            <span class="group-label">Lặp đoạn A-B</span>
+            <button type="button" class="tool-btn" id="setPointABtn">Đặt A</button>
+            <button type="button" class="tool-btn" id="setPointBBtn">Đặt B</button>
+            <button type="button" class="tool-btn hidden" id="clearLoopBtn">Tắt lặp</button>
+            <span class="loop-status" id="loopStatus"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Search Results -->
+      <div class="results-section">
+        <div class="section-header">
+          <h3 id="resultsHeading">Gợi ý tìm kiếm</h3>
+          <span class="results-count" id="resultsCount"></span>
+        </div>
+        <div class="results-status hidden" id="resultsStatus"></div>
+        <div class="results-grid" id="resultsGrid"></div>
+      </div>
+    </section>
+
+    <!-- Right Column: Lyrics Studio -->
+    <aside class="right-col">
+      <div class="lyrics-panel">
+        <div class="lyrics-header">
+          <div class="lyrics-title-row">
+            <h3>Lời bài hát</h3>
+            <span class="lyrics-badge" id="lyricsBadge">Sẵn sàng</span>
+          </div>
+
+          <form class="lyrics-search-form" id="lyricsSearchForm">
+            <input
+              type="text"
+              id="lyricsSearchInput"
+              class="lyrics-search-input"
+              placeholder="Tìm lời bài hát khác (VD: Nàng Thơ Hoàng Dũng)..."
+            />
+            <button type="submit" class="lyrics-search-btn">Tìm lời</button>
+          </form>
+
+          <div class="lyrics-version-row hidden" id="lyricsVersionRow">
+            <label for="lyricsVersionSelect">Phiên bản:</label>
+            <select id="lyricsVersionSelect" class="lyrics-select"></select>
+          </div>
+
+          <div class="lyrics-controls">
+            <div class="ctrl-group" title="Chỉnh cỡ chữ lời bài hát">
+              <button type="button" class="ctrl-btn" id="fontDecBtn">A-</button>
+              <span class="ctrl-val" id="fontSizeVal">20px</span>
+              <button type="button" class="ctrl-btn" id="fontIncBtn">A+</button>
+            </div>
+
+            <div class="ctrl-group" id="syncControlGroup" title="Chỉnh độ trễ lời so với video (khi MV có đoạn intro)">
+              <span class="ctrl-label">Lệch:</span>
+              <button type="button" class="ctrl-btn" id="offsetDecBtn">-0.5s</button>
+              <span class="ctrl-val" id="offsetVal">0.0s</span>
+              <button type="button" class="ctrl-btn" id="offsetIncBtn">+0.5s</button>
+            </div>
+
+            <button type="button" class="ctrl-btn active" id="autoScrollBtn" title="Tự động cuộn theo câu đang hát">
+              Tự cuộn: Bật
+            </button>
+
+            <button type="button" class="ctrl-btn" id="editLyricsBtn" title="Tự dán hoặc sửa lời bài hát">
+              ✏️ Sửa lời
+            </button>
+          </div>
+        </div>
+
+        <!-- Custom Lyrics Editor (hidden by default) -->
+        <div class="lyrics-editor hidden" id="lyricsEditor">
+          <p class="editor-hint">
+            Dán lời bài hát (hỗ trợ cả lời thường hoặc định dạng LRC có timestamp <code>[01:23.45]</code>). Lời sẽ tự lưu cho video này.
+          </p>
+          <textarea id="lyricsTextarea" placeholder="Dán lời bài hát vào đây..."></textarea>
+          <div class="editor-actions">
+            <button type="button" class="primary-btn" id="saveCustomLyricsBtn">Lưu lời bài hát</button>
+            <button type="button" class="ghost-btn" id="cancelEditLyricsBtn">Hủy</button>
+          </div>
+        </div>
+
+        <!-- Lyrics Display Container -->
+        <div class="lyrics-body" id="lyricsBody">
+          <div class="lyrics-empty">
+            <div class="lyrics-empty-icon">🎵</div>
+            <p>Chọn một bài hát bên trái để tự động tải lời bài hát và bắt đầu tập hát.</p>
+            <small>Mẹo: Với lời đồng bộ, bạn có thể bấm trực tiếp vào bất kỳ câu nào để tua video tới đúng đoạn đó!</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- YouTube IFrame API -->
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="app.js"></script>
+</body>
+</html>

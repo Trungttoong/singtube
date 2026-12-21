@@ -1,0 +1,703 @@
+// SingTube Frontend Logic
+(() => {
+  // State
+  let ytPlayer = null;
+  let ytReady = false;
+  let pendingVideoId = null;
+  let syncTimer = null;
+
+  let currentVideo = null;
+  let lyricsTracks = [];
+  let parsedLrc = []; // [{ time: number, text: string }]
+  let activeLineIndex = -1;
+  let syncOffset = 0; // seconds
+  let autoScroll = true;
+  let fontSize = Number(localStorage.getItem('singtube_fontsize')) || 20;
+
+  // A-B Loop state
+  let loopA = null;
+  let loopB = null;
+
+  // Saved lists
+  let favorites = loadJson('singtube_favorites', []);
+  let recents = loadJson('singtube_recents', []);
+  let customLyricsMap = loadJson('singtube_custom_lyrics', {});
+  let activeSavedTab = 'favorites';
+
+  // DOM Elements
+  const searchForm = document.getElementById('searchForm');
+  const searchInput = document.getElementById('searchInput');
+  const welcomeCard = document.getElementById('welcomeCard');
+  const playerSection = document.getElementById('playerSection');
+  const currentTitle = document.getElementById('currentTitle');
+  const currentAuthor = document.getElementById('currentAuthor');
+  const openYoutubeLink = document.getElementById('openYoutubeLink');
+  const favoriteBtn = document.getElementById('favoriteBtn');
+
+  const resultsHeading = document.getElementById('resultsHeading');
+  const resultsCount = document.getElementById('resultsCount');
+  const resultsStatus = document.getElementById('resultsStatus');
+  const resultsGrid = document.getElementById('resultsGrid');
+
+  const lyricsBadge = document.getElementById('lyricsBadge');
+  const lyricsSearchForm = document.getElementById('lyricsSearchForm');
+  const lyricsSearchInput = document.getElementById('lyricsSearchInput');
+  const lyricsVersionRow = document.getElementById('lyricsVersionRow');
+  const lyricsVersionSelect = document.getElementById('lyricsVersionSelect');
+  const lyricsBody = document.getElementById('lyricsBody');
+  const syncControlGroup = document.getElementById('syncControlGroup');
+
+  const fontDecBtn = document.getElementById('fontDecBtn');
+  const fontIncBtn = document.getElementById('fontIncBtn');
+  const fontSizeVal = document.getElementById('fontSizeVal');
+  const offsetDecBtn = document.getElementById('offsetDecBtn');
+  const offsetIncBtn = document.getElementById('offsetIncBtn');
+  const offsetVal = document.getElementById('offsetVal');
+  const autoScrollBtn = document.getElementById('autoScrollBtn');
+
+  const editLyricsBtn = document.getElementById('editLyricsBtn');
+  const lyricsEditor = document.getElementById('lyricsEditor');
+  const lyricsTextarea = document.getElementById('lyricsTextarea');
+  const saveCustomLyricsBtn = document.getElementById('saveCustomLyricsBtn');
+  const cancelEditLyricsBtn = document.getElementById('cancelEditLyricsBtn');
+
+  const seekBackBtn = document.getElementById('seekBackBtn');
+  const seekFwdBtn = document.getElementById('seekFwdBtn');
+  const speedPills = document.getElementById('speedPills');
+  const setPointABtn = document.getElementById('setPointABtn');
+  const setPointBBtn = document.getElementById('setPointBBtn');
+  const clearLoopBtn = document.getElementById('clearLoopBtn');
+  const loopStatus = document.getElementById('loopStatus');
+
+  const toggleSavedBtn = document.getElementById('toggleSavedBtn');
+  const savedBar = document.getElementById('savedBar');
+  const closeSavedBtn = document.getElementById('closeSavedBtn');
+  const savedList = document.getElementById('savedList');
+
+  // Helpers
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  function formatTime(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '00:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function formatViews(v) {
+    if (!v) return '';
+    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M lượt xem`;
+    if (v >= 1_000) return `${Math.round(v / 1_000)}K lượt xem`;
+    return `${v} lượt xem`;
+  }
+
+  function applyFontSize() {
+    document.documentElement.style.setProperty('--lyrics-size', `${fontSize}px`);
+    fontSizeVal.textContent = `${fontSize}px`;
+    localStorage.setItem('singtube_fontsize', String(fontSize));
+  }
+
+  function updateOffsetUI() {
+    const sign = syncOffset > 0 ? '+' : '';
+    offsetVal.textContent = `${sign}${syncOffset.toFixed(1)}s`;
+  }
+
+  // Parse LRC format: [mm:ss.xx] Lyric text
+  function parseLrc(lrcText) {
+    if (!lrcText) return [];
+    const lines = lrcText.split(/\r?\n/);
+    const result = [];
+    const tagRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+
+    for (const rawLine of lines) {
+      const matches = [...rawLine.matchAll(tagRegex)];
+      if (matches.length === 0) continue;
+      const text = rawLine.replace(tagRegex, '').trim();
+      for (const m of matches) {
+        const min = parseInt(m[1], 10);
+        const sec = parseInt(m[2], 10);
+        const fracStr = m[3] || '0';
+        const frac = parseInt(fracStr.padEnd(3, '0').slice(0, 3), 10) / 1000;
+        const time = min * 60 + sec + frac;
+        result.push({ time, text: text || '♪ • • •' });
+      }
+    }
+    return result.sort((a, b) => a.time - b.time);
+  }
+
+  // YouTube IFrame API Ready hook
+  window.onYouTubeIframeAPIReady = () => {
+    ytReady = true;
+    if (pendingVideoId) {
+      initOrLoadPlayer(pendingVideoId);
+      pendingVideoId = null;
+    }
+  };
+
+  function initOrLoadPlayer(videoId) {
+    if (!ytReady || typeof YT === 'undefined' || !YT.Player) {
+      pendingVideoId = videoId;
+      return;
+    }
+
+    if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+      ytPlayer.loadVideoById(videoId);
+      resetPracticeControls();
+      return;
+    }
+
+    ytPlayer = new YT.Player('ytPlayer', {
+      videoId,
+      playerVars: {
+        autoplay: 1,
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1
+      },
+      events: {
+        onReady: () => {
+          startSyncLoop();
+        },
+        onStateChange: () => {
+          startSyncLoop();
+        }
+      }
+    });
+  }
+
+  function startSyncLoop() {
+    if (syncTimer) clearInterval(syncTimer);
+    syncTimer = setInterval(() => {
+      if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
+      const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+      if (state !== 1) return; // Only sync when playing
+
+      const currentTime = ytPlayer.getCurrentTime();
+
+      // Handle A-B loop
+      if (loopA !== null && loopB !== null && loopB > loopA) {
+        if (currentTime >= loopB || currentTime < loopA - 0.5) {
+          ytPlayer.seekTo(loopA, true);
+          return;
+        }
+      }
+
+      // Handle synced lyrics highlight
+      if (parsedLrc.length > 0) {
+        const adjustedTime = currentTime + syncOffset;
+        let idx = -1;
+        for (let i = 0; i < parsedLrc.length; i++) {
+          if (adjustedTime >= parsedLrc[i].time) {
+            idx = i;
+          } else {
+            break;
+          }
+        }
+        if (idx !== activeLineIndex) {
+          updateActiveLyricLine(idx);
+        }
+      }
+    }, 180);
+  }
+
+  function updateActiveLyricLine(newIdx) {
+    activeLineIndex = newIdx;
+    const nodes = lyricsBody.querySelectorAll('.lyric-line');
+    nodes.forEach((el, idx) => {
+      el.classList.toggle('active', idx === newIdx);
+      el.classList.toggle('past', newIdx !== -1 && idx < newIdx);
+    });
+
+    if (autoScroll && newIdx >= 0 && nodes[newIdx]) {
+      nodes[newIdx].scrollIntoView({
+        behavior: 'smooth',
+        block: 'center'
+      });
+    }
+  }
+
+  function resetPracticeControls() {
+    loopA = null;
+    loopB = null;
+    updateLoopUI();
+    syncOffset = 0;
+    updateOffsetUI();
+    speedPills.querySelectorAll('.speed-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.rate === '1');
+    });
+    if (ytPlayer && typeof ytPlayer.setPlaybackRate === 'function') {
+      try { ytPlayer.setPlaybackRate(1); } catch {}
+    }
+  }
+
+  // Search YouTube
+  async function searchYouTube(query) {
+    const q = query.trim();
+    if (!q) return;
+
+    searchInput.value = q;
+    resultsHeading.textContent = `Kết quả cho "${q}"`;
+    resultsCount.textContent = '';
+    resultsStatus.textContent = 'Đang tìm kiếm trên YouTube...';
+    resultsStatus.classList.remove('hidden');
+    resultsGrid.innerHTML = '';
+
+    try {
+      const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Lỗi tìm kiếm');
+
+      const results = data.results || [];
+      resultsStatus.classList.add('hidden');
+      resultsCount.textContent = `${results.length} video`;
+
+      if (results.length === 0) {
+        resultsStatus.textContent = 'Không tìm thấy video nào. Bạn thử gõ từ khóa khác nhé!';
+        resultsStatus.classList.remove('hidden');
+        return;
+      }
+
+      renderResults(results);
+
+      // If user pasted a direct YouTube URL, auto-play the first result
+      if (q.includes('youtu.be') || q.includes('youtube.com')) {
+        selectVideo(results[0]);
+      }
+    } catch (err) {
+      resultsStatus.textContent = err.message || 'Có lỗi xảy ra khi tìm kiếm.';
+      resultsStatus.classList.remove('hidden');
+    }
+  }
+
+  function renderResults(videos) {
+    resultsGrid.innerHTML = '';
+    for (const v of videos) {
+      const card = document.createElement('article');
+      card.className = 'video-card';
+      if (currentVideo && currentVideo.videoId === v.videoId) {
+        card.classList.add('playing');
+      }
+      card.dataset.videoId = v.videoId;
+      card.innerHTML = `
+        <div class="thumb-wrap">
+          <img src="${v.thumbnail}" alt="" loading="lazy" />
+          ${v.duration ? `<span class="duration-badge">${v.duration}</span>` : ''}
+        </div>
+        <div class="video-card-body">
+          <div class="video-card-title" title="${escapeHtml(v.title)}">${escapeHtml(v.title)}</div>
+          <div class="video-card-meta">${escapeHtml(v.author)}${v.views ? ' • ' + formatViews(v.views) : ''}</div>
+        </div>
+      `;
+      card.addEventListener('click', () => selectVideo(v));
+      resultsGrid.appendChild(card);
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // Select a video to play & load lyrics
+  function selectVideo(video) {
+    currentVideo = video;
+    welcomeCard.classList.add('hidden');
+    playerSection.classList.remove('hidden');
+    lyricsEditor.classList.add('hidden');
+
+    currentTitle.textContent = video.title;
+    currentAuthor.textContent = video.author || 'YouTube';
+    openYoutubeLink.href = video.url || `https://www.youtube.com/watch?v=${video.videoId}`;
+    updateFavoriteButton();
+
+    // Highlight active card
+    resultsGrid.querySelectorAll('.video-card').forEach((c) => {
+      c.classList.toggle('playing', c.dataset.videoId === video.videoId);
+    });
+
+    // Save to recents
+    recents = [video, ...recents.filter((r) => r.videoId !== video.videoId)].slice(0, 20);
+    saveJson('singtube_recents', recents);
+    if (!savedBar.classList.contains('hidden')) renderSavedList();
+
+    // Load YouTube player
+    initOrLoadPlayer(video.videoId);
+
+    // Check custom saved lyrics first
+    if (customLyricsMap[video.videoId]) {
+      lyricsVersionRow.classList.add('hidden');
+      lyricsSearchInput.value = video.title;
+      renderCustomOrRawLyrics(customLyricsMap[video.videoId], true);
+      return;
+    }
+
+    // Otherwise auto-fetch lyrics
+    lyricsSearchInput.value = video.title;
+    fetchLyrics(video.title, video.author);
+  }
+
+  // Fetch lyrics from backend
+  async function fetchLyrics(query, author = '') {
+    lyricsBadge.textContent = 'Đang tìm...';
+    lyricsBadge.className = 'lyrics-badge';
+    lyricsVersionRow.classList.add('hidden');
+    parsedLrc = [];
+    activeLineIndex = -1;
+
+    lyricsBody.innerHTML = `
+      <div class="lyrics-empty">
+        <div class="lyrics-empty-icon">⏳</div>
+        <p>Đang tìm lời bài hát cho "${escapeHtml(query)}"...</p>
+      </div>
+    `;
+
+    try {
+      const params = new URLSearchParams({ q: query });
+      if (author) params.set('author', author);
+      const resp = await fetch(`/api/lyrics?${params.toString()}`);
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Lỗi tải lời bài hát');
+
+      lyricsTracks = data.tracks || [];
+      if (lyricsTracks.length === 0) {
+        lyricsBadge.textContent = 'Không tìm thấy';
+        lyricsBody.innerHTML = `
+          <div class="lyrics-empty">
+            <div class="lyrics-empty-icon">🔍</div>
+            <p>Chưa tìm thấy lời tự động cho bài này.</p>
+            <small>Bạn thử gõ lại tên bài hát ngắn gọn hơn ở ô <b>Tìm lời</b> phía trên (bỏ chữ "Official MV", "Karaoke"...), hoặc bấm <b>✏️ Sửa lời</b> để dán lời vào nhé!</small>
+          </div>
+        `;
+        return;
+      }
+
+      // Populate version dropdown
+      if (lyricsTracks.length > 1) {
+        lyricsVersionSelect.innerHTML = '';
+        lyricsTracks.forEach((t, idx) => {
+          const opt = document.createElement('option');
+          opt.value = String(idx);
+          const tag = t.syncedLyrics ? '⚡ Đồng bộ' : '📄 Thường';
+          opt.textContent = `${t.trackName} — ${t.artistName} (${tag})`;
+          lyricsVersionSelect.appendChild(opt);
+        });
+        lyricsVersionRow.classList.remove('hidden');
+      } else {
+        lyricsVersionRow.classList.add('hidden');
+      }
+
+      renderLyricsTrack(lyricsTracks[0]);
+    } catch (err) {
+      lyricsBadge.textContent = 'Lỗi';
+      lyricsBody.innerHTML = `
+        <div class="lyrics-empty">
+          <div class="lyrics-empty-icon">⚠️</div>
+          <p>${escapeHtml(err.message || 'Không thể tải lời bài hát.')}</p>
+        </div>
+      `;
+    }
+  }
+
+  function renderLyricsTrack(track) {
+    activeLineIndex = -1;
+    if (track.syncedLyrics) {
+      parsedLrc = parseLrc(track.syncedLyrics);
+      if (parsedLrc.length > 0) {
+        renderSyncedLines(parsedLrc, '⚡ Đồng bộ');
+        return;
+      }
+    }
+    parsedLrc = [];
+    renderPlainLyrics(track.plainLyrics || '', '📄 Lời thường');
+  }
+
+  function renderCustomOrRawLyrics(rawText, isCustom = false) {
+    activeLineIndex = -1;
+    const maybeLrc = parseLrc(rawText);
+    if (maybeLrc.length > 0) {
+      parsedLrc = maybeLrc;
+      renderSyncedLines(parsedLrc, isCustom ? '✏️ Tự lưu (Đồng bộ)' : '⚡ Đồng bộ');
+    } else {
+      parsedLrc = [];
+      renderPlainLyrics(rawText, isCustom ? '✏️ Tự lưu' : '📄 Lời thường');
+    }
+  }
+
+  function renderSyncedLines(lines, badgeText) {
+    lyricsBadge.textContent = badgeText;
+    lyricsBadge.className = 'lyrics-badge synced';
+    syncControlGroup.classList.remove('hidden');
+
+    lyricsBody.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    lines.forEach((line) => {
+      const div = document.createElement('div');
+      div.className = 'lyric-line';
+      div.innerHTML = `<span class="lyric-time">${formatTime(line.time)}</span><span class="lyric-text">${escapeHtml(line.text)}</span>`;
+      div.addEventListener('click', () => {
+        if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
+          const target = Math.max(0, line.time - syncOffset);
+          ytPlayer.seekTo(target, true);
+          if (ytPlayer.playVideo) ytPlayer.playVideo();
+        }
+      });
+      frag.appendChild(div);
+    });
+    lyricsBody.appendChild(frag);
+    lyricsBody.scrollTop = 0;
+  }
+
+  function renderPlainLyrics(text, badgeText) {
+    lyricsBadge.textContent = badgeText;
+    lyricsBadge.className = 'lyrics-badge plain';
+    syncControlGroup.classList.add('hidden');
+    lyricsBody.innerHTML = `<div class="plain-lyrics">${escapeHtml(text)}</div>`;
+    lyricsBody.scrollTop = 0;
+  }
+
+  // A-B Loop UI
+  function updateLoopUI() {
+    if (loopA === null && loopB === null) {
+      loopStatus.textContent = '';
+      clearLoopBtn.classList.add('hidden');
+      setPointABtn.classList.remove('active');
+      setPointBBtn.classList.remove('active');
+      return;
+    }
+
+    clearLoopBtn.classList.remove('hidden');
+    setPointABtn.classList.toggle('active', loopA !== null);
+    setPointBBtn.classList.toggle('active', loopB !== null);
+
+    if (loopA !== null && loopB === null) {
+      loopStatus.textContent = `A: ${formatTime(loopA)} → Chọn B`;
+    } else if (loopA !== null && loopB !== null) {
+      loopStatus.textContent = `Đang lặp ${formatTime(loopA)} → ${formatTime(loopB)}`;
+    }
+  }
+
+  // Favorites & Recents
+  function isFavorite(videoId) {
+    return favorites.some((f) => f.videoId === videoId);
+  }
+
+  function updateFavoriteButton() {
+    if (!currentVideo) return;
+    favoriteBtn.textContent = isFavorite(currentVideo.videoId) ? '❤️' : '🤍';
+  }
+
+  function renderSavedList() {
+    const items = activeSavedTab === 'favorites' ? favorites : recents;
+    savedList.innerHTML = '';
+    if (items.length === 0) {
+      savedList.innerHTML = `<div style="color: var(--text-muted); font-size: 13px; padding: 6px 0;">Chưa có bài hát nào ở mục này.</div>`;
+      return;
+    }
+
+    for (const v of items) {
+      const el = document.createElement('div');
+      el.className = 'saved-item';
+      el.innerHTML = `
+        <img src="${v.thumbnail}" alt="" />
+        <div class="saved-item-info">
+          <div class="saved-item-title">${escapeHtml(v.title)}</div>
+          <div class="saved-item-author">${escapeHtml(v.author)}</div>
+        </div>
+      `;
+      el.addEventListener('click', () => selectVideo(v));
+      savedList.appendChild(el);
+    }
+  }
+
+  // Event Listeners
+  searchForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    searchYouTube(searchInput.value);
+  });
+
+  document.querySelectorAll('.chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      searchYouTube(chip.dataset.query);
+    });
+  });
+
+  document.getElementById('brandHome').addEventListener('click', () => {
+    searchInput.focus();
+  });
+
+  lyricsSearchForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = lyricsSearchInput.value.trim();
+    if (q) fetchLyrics(q);
+  });
+
+  lyricsVersionSelect.addEventListener('change', () => {
+    const idx = Number(lyricsVersionSelect.value);
+    if (lyricsTracks[idx]) {
+      renderLyricsTrack(lyricsTracks[idx]);
+    }
+  });
+
+  fontDecBtn.addEventListener('click', () => {
+    fontSize = Math.max(14, fontSize - 2);
+    applyFontSize();
+  });
+
+  fontIncBtn.addEventListener('click', () => {
+    fontSize = Math.min(34, fontSize + 2);
+    applyFontSize();
+  });
+
+  offsetDecBtn.addEventListener('click', () => {
+    syncOffset = Math.round((syncOffset - 0.5) * 10) / 10;
+    updateOffsetUI();
+  });
+
+  offsetIncBtn.addEventListener('click', () => {
+    syncOffset = Math.round((syncOffset + 0.5) * 10) / 10;
+    updateOffsetUI();
+  });
+
+  autoScrollBtn.addEventListener('click', () => {
+    autoScroll = !autoScroll;
+    autoScrollBtn.classList.toggle('active', autoScroll);
+    autoScrollBtn.textContent = autoScroll ? 'Tự cuộn: Bật' : 'Tự cuộn: Tắt';
+  });
+
+  editLyricsBtn.addEventListener('click', () => {
+    const isOpening = lyricsEditor.classList.contains('hidden');
+    lyricsEditor.classList.toggle('hidden');
+    if (isOpening) {
+      if (currentVideo && customLyricsMap[currentVideo.videoId]) {
+        lyricsTextarea.value = customLyricsMap[currentVideo.videoId];
+      } else if (lyricsTracks.length > 0) {
+        const idx = Number(lyricsVersionSelect.value) || 0;
+        const t = lyricsTracks[idx] || lyricsTracks[0];
+        lyricsTextarea.value = t.syncedLyrics || t.plainLyrics || '';
+      } else {
+        lyricsTextarea.value = '';
+      }
+      lyricsTextarea.focus();
+    }
+  });
+
+  cancelEditLyricsBtn.addEventListener('click', () => {
+    lyricsEditor.classList.add('hidden');
+  });
+
+  saveCustomLyricsBtn.addEventListener('click', () => {
+    const text = lyricsTextarea.value.trim();
+    if (!text) return;
+    if (currentVideo) {
+      customLyricsMap[currentVideo.videoId] = text;
+      saveJson('singtube_custom_lyrics', customLyricsMap);
+    }
+    lyricsEditor.classList.add('hidden');
+    lyricsVersionRow.classList.add('hidden');
+    renderCustomOrRawLyrics(text, true);
+  });
+
+  // Video Practice Controls
+  seekBackBtn.addEventListener('click', () => {
+    if (ytPlayer && ytPlayer.getCurrentTime) {
+      ytPlayer.seekTo(Math.max(0, ytPlayer.getCurrentTime() - 5), true);
+    }
+  });
+
+  seekFwdBtn.addEventListener('click', () => {
+    if (ytPlayer && ytPlayer.getCurrentTime) {
+      ytPlayer.seekTo(ytPlayer.getCurrentTime() + 5, true);
+    }
+  });
+
+  speedPills.addEventListener('click', (e) => {
+    const btn = e.target.closest('.speed-btn');
+    if (!btn) return;
+    const rate = Number(btn.dataset.rate);
+    speedPills.querySelectorAll('.speed-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (ytPlayer && ytPlayer.setPlaybackRate) {
+      try { ytPlayer.setPlaybackRate(rate); } catch {}
+    }
+  });
+
+  setPointABtn.addEventListener('click', () => {
+    if (!ytPlayer || !ytPlayer.getCurrentTime) return;
+    loopA = ytPlayer.getCurrentTime();
+    if (loopB !== null && loopB <= loopA) loopB = null;
+    updateLoopUI();
+  });
+
+  setPointBBtn.addEventListener('click', () => {
+    if (!ytPlayer || !ytPlayer.getCurrentTime) return;
+    const now = ytPlayer.getCurrentTime();
+    if (loopA === null) {
+      loopA = Math.max(0, now - 10);
+    }
+    if (now > loopA + 1) {
+      loopB = now;
+      ytPlayer.seekTo(loopA, true);
+      updateLoopUI();
+    }
+  });
+
+  clearLoopBtn.addEventListener('click', () => {
+    loopA = null;
+    loopB = null;
+    updateLoopUI();
+  });
+
+  // Favorite button
+  favoriteBtn.addEventListener('click', () => {
+    if (!currentVideo) return;
+    if (isFavorite(currentVideo.videoId)) {
+      favorites = favorites.filter((f) => f.videoId !== currentVideo.videoId);
+    } else {
+      favorites = [currentVideo, ...favorites];
+    }
+    saveJson('singtube_favorites', favorites);
+    updateFavoriteButton();
+    if (!savedBar.classList.contains('hidden')) renderSavedList();
+  });
+
+  // Saved drawer toggle
+  toggleSavedBtn.addEventListener('click', () => {
+    savedBar.classList.toggle('hidden');
+    if (!savedBar.classList.contains('hidden')) renderSavedList();
+  });
+
+  closeSavedBtn.addEventListener('click', () => {
+    savedBar.classList.add('hidden');
+  });
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeSavedTab = btn.dataset.tab;
+      renderSavedList();
+    });
+  });
+
+  // Init
+  applyFontSize();
+  updateOffsetUI();
+})();
