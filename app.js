@@ -12,6 +12,7 @@
   let activeLineIndex = -1;
   let syncOffset = 0; // seconds
   let autoScroll = true;
+  let tapSyncMode = false;
   let fontSize = Number(localStorage.getItem('singtube_fontsize')) || 20;
 
   // A-B Loop state
@@ -22,6 +23,7 @@
   let favorites = loadJson('singtube_favorites', []);
   let recents = loadJson('singtube_recents', []);
   let customLyricsMap = loadJson('singtube_custom_lyrics', {});
+  let syncOffsetMap = loadJson('singtube_sync_offsets', {});
   let activeSavedTab = 'favorites';
 
   // DOM Elements
@@ -51,6 +53,9 @@
   const offsetDecBtn = document.getElementById('offsetDecBtn');
   const offsetIncBtn = document.getElementById('offsetIncBtn');
   const offsetVal = document.getElementById('offsetVal');
+  const tapSyncBtn = document.getElementById('tapSyncBtn');
+  const tapSyncBanner = document.getElementById('tapSyncBanner');
+  const cancelTapSyncBtn = document.getElementById('cancelTapSyncBtn');
   const autoScrollBtn = document.getElementById('autoScrollBtn');
 
   const editLyricsBtn = document.getElementById('editLyricsBtn');
@@ -113,6 +118,18 @@
   function updateOffsetUI() {
     const sign = syncOffset > 0 ? '+' : '';
     offsetVal.textContent = `${sign}${syncOffset.toFixed(1)}s`;
+    if (currentVideo) {
+      syncOffsetMap[currentVideo.videoId] = syncOffset;
+      saveJson('singtube_sync_offsets', syncOffsetMap);
+    }
+    syncLyricsNow();
+  }
+
+  function setTapSyncMode(enabled) {
+    tapSyncMode = enabled;
+    tapSyncBtn.classList.toggle('active', enabled);
+    tapSyncBanner.classList.toggle('hidden', !enabled);
+    lyricsBody.classList.toggle('sync-picking', enabled);
   }
 
   // Parse LRC format: [mm:ss.xx] Lyric text
@@ -178,39 +195,46 @@
     });
   }
 
+  function syncLyricsNow() {
+    if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
+    if (parsedLrc.length === 0) return;
+
+    const currentTime = ytPlayer.getCurrentTime();
+    const adjustedTime = currentTime + syncOffset;
+    let idx = -1;
+    for (let i = 0; i < parsedLrc.length; i++) {
+      if (adjustedTime >= parsedLrc[i].time) {
+        idx = i;
+      } else {
+        break;
+      }
+    }
+    if (idx !== activeLineIndex) {
+      updateActiveLyricLine(idx);
+    }
+  }
+
   function startSyncLoop() {
     if (syncTimer) clearInterval(syncTimer);
     syncTimer = setInterval(() => {
       if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
       const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
-      if (state !== 1) return; // Only sync when playing
 
       const currentTime = ytPlayer.getCurrentTime();
 
-      // Handle A-B loop
-      if (loopA !== null && loopB !== null && loopB > loopA) {
+      // Handle A-B loop only when playing
+      if (state === 1 && loopA !== null && loopB !== null && loopB > loopA) {
         if (currentTime >= loopB || currentTime < loopA - 0.5) {
           ytPlayer.seekTo(loopA, true);
           return;
         }
       }
 
-      // Handle synced lyrics highlight
-      if (parsedLrc.length > 0) {
-        const adjustedTime = currentTime + syncOffset;
-        let idx = -1;
-        for (let i = 0; i < parsedLrc.length; i++) {
-          if (adjustedTime >= parsedLrc[i].time) {
-            idx = i;
-          } else {
-            break;
-          }
-        }
-        if (idx !== activeLineIndex) {
-          updateActiveLyricLine(idx);
-        }
+      // Sync lyrics during play, pause, or buffering so scrubbing updates immediately
+      if (state === 1 || state === 2 || state === 3) {
+        syncLyricsNow();
       }
-    }, 180);
+    }, 100);
   }
 
   function updateActiveLyricLine(newIdx) {
@@ -221,10 +245,19 @@
       el.classList.toggle('past', newIdx !== -1 && idx < newIdx);
     });
 
-    if (autoScroll && newIdx >= 0 && nodes[newIdx]) {
-      nodes[newIdx].scrollIntoView({
-        behavior: 'smooth',
-        block: 'center'
+    // Scroll ONLY inside lyricsBody so the page and YouTube video never move!
+    if (autoScroll && !tapSyncMode && newIdx >= 0 && nodes[newIdx]) {
+      const activeEl = nodes[newIdx];
+      const containerRect = lyricsBody.getBoundingClientRect();
+      const elRect = activeEl.getBoundingClientRect();
+      const targetTop =
+        lyricsBody.scrollTop +
+        (elRect.top - containerRect.top) -
+        lyricsBody.clientHeight / 2 +
+        activeEl.clientHeight / 2;
+      lyricsBody.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: 'smooth'
       });
     }
   }
@@ -233,8 +266,11 @@
     loopA = null;
     loopB = null;
     updateLoopUI();
-    syncOffset = 0;
-    updateOffsetUI();
+    setTapSyncMode(false);
+    syncOffset = currentVideo && typeof syncOffsetMap[currentVideo.videoId] === 'number'
+      ? syncOffsetMap[currentVideo.videoId]
+      : 0;
+    offsetVal.textContent = `${syncOffset > 0 ? '+' : ''}${syncOffset.toFixed(1)}s`;
     speedPills.querySelectorAll('.speed-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.rate === '1');
     });
@@ -617,6 +653,9 @@
     saveJson('singtube_recents', recents);
     if (!savedBar.classList.contains('hidden')) renderSavedList();
 
+    // Reset practice controls & load any saved sync offset for this video
+    resetPracticeControls();
+
     // Load YouTube player
     initOrLoadPlayer(video.videoId);
 
@@ -722,7 +761,15 @@
       div.className = 'lyric-line';
       div.innerHTML = `<span class="lyric-time">${formatTime(line.time)}</span><span class="lyric-text">${escapeHtml(line.text)}</span>`;
       div.addEventListener('click', () => {
-        if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
+        if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
+        if (tapSyncMode) {
+          const now = ytPlayer.getCurrentTime();
+          syncOffset = Math.round((line.time - now) * 10) / 10;
+          setTapSyncMode(false);
+          updateOffsetUI();
+          return;
+        }
+        if (typeof ytPlayer.seekTo === 'function') {
           const target = Math.max(0, line.time - syncOffset);
           ytPlayer.seekTo(target, true);
           if (ytPlayer.playVideo) ytPlayer.playVideo();
@@ -836,6 +883,14 @@
   offsetIncBtn.addEventListener('click', () => {
     syncOffset = Math.round((syncOffset + 0.5) * 10) / 10;
     updateOffsetUI();
+  });
+
+  tapSyncBtn.addEventListener('click', () => {
+    setTapSyncMode(!tapSyncMode);
+  });
+
+  cancelTapSyncBtn.addEventListener('click', () => {
+    setTapSyncMode(false);
   });
 
   autoScrollBtn.addEventListener('click', () => {
