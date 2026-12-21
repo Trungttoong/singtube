@@ -55,6 +55,9 @@
   const offsetIncBtn = document.getElementById('offsetIncBtn');
   const offsetVal = document.getElementById('offsetVal');
   const tapSyncBtn = document.getElementById('tapSyncBtn');
+  const firstLineBtn = document.getElementById('firstLineBtn');
+  const introHint = document.getElementById('introHint');
+  const closeIntroHintBtn = document.getElementById('closeIntroHintBtn');
   const tapSyncBanner = document.getElementById('tapSyncBanner');
   const cancelTapSyncBtn = document.getElementById('cancelTapSyncBtn');
   const autoScrollBtn = document.getElementById('autoScrollBtn');
@@ -286,6 +289,7 @@
     loopB = null;
     updateLoopUI();
     setTapSyncMode(false);
+    introHint.classList.add('hidden');
     syncOffset = currentVideo && typeof syncOffsetMap[currentVideo.videoId] === 'number'
       ? syncOffsetMap[currentVideo.videoId]
       : 0;
@@ -495,6 +499,7 @@
               title: it.title || 'YouTube Video',
               author: it.uploaderName || 'YouTube',
               duration: it.duration > 0 ? formatTime(it.duration) : '',
+              seconds: it.duration > 0 ? it.duration : 0,
               views: it.views || 0,
               thumbnail: videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : (it.thumbnail || ''),
               url: videoId ? `https://www.youtube.com/watch?v=${videoId}` : ''
@@ -731,6 +736,13 @@
         return;
       }
 
+      // Prefer the version whose length is closest to the video among top candidates
+      const vSec = currentVideo && currentVideo.seconds;
+      if (vSec) {
+        const top = lyricsTracks.slice(0, 3);
+        top.sort((a, b) => Math.abs((a.duration || 0) - vSec) - Math.abs((b.duration || 0) - vSec));
+        lyricsTracks = [...top, ...lyricsTracks.slice(3)];
+      }
       renderLyricsTrack(lyricsTracks[0]);
     } catch (err) {
       lyricsBadge.textContent = 'Lỗi';
@@ -763,7 +775,8 @@
     if (typeof syncOffsetMap[currentVideo.videoId] === 'number') return; // User already synced this video
     const videoDur = (ytPlayer && ytPlayer.getDuration ? ytPlayer.getDuration() : 0) || currentVideo.seconds || 0;
     if (videoDur > 0 && Math.abs(videoDur - currentTrackDuration) >= 8) {
-      lyricsBadge.textContent = '⚡ MV có intro • Bấm Khớp lời';
+      lyricsBadge.textContent = '⚡ MV có intro • Bấm Bắt đầu hát';
+      introHint.classList.remove('hidden');
     }
   }
 
@@ -914,6 +927,16 @@
     syncOffset = Math.round((syncOffset + 0.5) * 10) / 10;
     updateOffsetUI();
   });
+
+  firstLineBtn.addEventListener('click', () => {
+    if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function' || parsedLrc.length === 0) return;
+    const now = ytPlayer.getCurrentTime();
+    syncOffset = Math.round((parsedLrc[0].time - now) * 10) / 10;
+    introHint.classList.add('hidden');
+    updateOffsetUI();
+  });
+
+  closeIntroHintBtn.addEventListener('click', () => introHint.classList.add('hidden'));
 
   tapSyncBtn.addEventListener('click', () => {
     setTapSyncMode(!tapSyncMode);

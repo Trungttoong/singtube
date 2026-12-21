@@ -164,6 +164,10 @@
               <button type="button" class="ctrl-btn" id="offsetIncBtn">+0.5s</button>
             </div>
 
+            <button type="button" class="ctrl-btn" id="firstLineBtn" title="Bấm ngay khi ca sĩ bắt đầu hát câu đầu tiên">
+              🎤 Bắt đầu hát
+            </button>
+
             <button type="button" class="ctrl-btn" id="tapSyncBtn" title="Khớp lời với nhạc chỉ bằng 1 lần chạm">
               🎯 Khớp lời
             </button>
@@ -175,6 +179,11 @@
             <button type="button" class="ctrl-btn" id="editLyricsBtn" title="Tự dán hoặc sửa lời bài hát">
               ✏️ Sửa lời
             </button>
+          </div>
+
+          <div class="tap-sync-banner hidden" id="introHint">
+            <span>⏱️ MV này có đoạn intro nên lời bị lệch. Khi <b>ca sĩ bắt đầu hát câu đầu</b>, bấm <b>🎤 Bắt đầu hát</b> là khớp ngay!</span>
+            <button type="button" class="ctrl-btn" id="closeIntroHintBtn">Ẩn</button>
           </div>
 
           <div class="tap-sync-banner hidden" id="tapSyncBanner">
@@ -209,6 +218,6 @@
 
   <!-- YouTube IFrame API -->
   <script src="https://www.youtube.com/iframe_api"></script>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
