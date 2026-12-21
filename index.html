@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <header class="topbar">
@@ -74,8 +74,29 @@
 
       <!-- Player Section (hidden until a video is chosen) -->
       <div class="player-section hidden" id="playerSection">
-        <div class="video-wrapper">
+        <div class="video-wrapper" id="videoWrapper">
           <div id="ytPlayer"></div>
+          <div class="video-overlay" id="videoOverlay">
+            <button type="button" class="center-play-btn" id="centerPlayBtn" title="Phát / Tạm dừng">▶</button>
+            <div class="video-controls-bar" id="videoControlsBar">
+              <div class="seek-bar-wrap" id="seekBarWrap">
+                <div class="seek-bar-bg">
+                  <div class="seek-bar-fill" id="seekBarFill"></div>
+                </div>
+              </div>
+              <div class="video-controls-row">
+                <div class="vc-left">
+                  <button type="button" class="vc-btn" id="playPauseBtn" title="Phát / Tạm dừng">▶</button>
+                  <button type="button" class="vc-btn" id="muteBtn" title="Tắt / Bật tiếng">🔊</button>
+                  <span class="vc-time" id="videoTimeText">0:00 / 0:00</span>
+                </div>
+                <div class="vc-right">
+                  <button type="button" class="vc-btn vc-cc-btn" id="ccToggleBtn" title="Bật / Tắt phụ đề CC trên video">CC</button>
+                  <button type="button" class="vc-btn" id="fullscreenBtn" title="Toàn màn hình">⛶</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="now-playing-bar">
@@ -218,6 +239,6 @@
 
   <!-- YouTube IFrame API -->
   <script src="https://www.youtube.com/iframe_api"></script>
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

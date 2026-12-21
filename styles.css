@@ -352,6 +352,133 @@ html, body {
   border: 0;
 }
 
+/* Custom hover-only video controls overlay */
+.video-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  cursor: pointer;
+}
+
+.video-wrapper:hover .video-overlay,
+.video-wrapper:focus-within .video-overlay {
+  opacity: 1;
+}
+
+.center-play-btn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(12, 14, 20, 0.65);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 22px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.15s, background 0.15s;
+}
+
+.center-play-btn:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  background: rgba(255, 77, 109, 0.85);
+}
+
+.video-controls-bar {
+  padding: 28px 14px 10px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82), transparent);
+  cursor: default;
+}
+
+.seek-bar-wrap {
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.seek-bar-bg {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+  transition: height 0.15s;
+}
+
+.seek-bar-wrap:hover .seek-bar-bg {
+  height: 6px;
+}
+
+.seek-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.video-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.vc-left,
+.vc-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vc-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  height: 30px;
+  min-width: 32px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.vc-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.vc-cc-btn {
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  opacity: 0.65;
+}
+
+.vc-cc-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  opacity: 1;
+}
+
+.vc-time {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
 .player-error {
   position: absolute;
   inset: 0;
