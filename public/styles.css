@@ -352,6 +352,24 @@ html, body {
   border: 0;
 }
 
+.player-error {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 20px;
+  background: #0c0e14;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.player-error a {
+  color: var(--accent);
+}
+
 .now-playing-bar {
   display: flex;
   align-items: flex-start;

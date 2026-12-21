@@ -169,7 +169,29 @@
   };
 
   function initOrLoadPlayer(videoId) {
-    if (!ytReady || typeof YT === 'undefined' || !YT.Player) {
+    if (typeof YT === 'undefined' || !YT.Player) {
+      pendingVideoId = videoId;
+      if (!window.__ytPoll) {
+        window.__ytPoll = setInterval(() => {
+          if (typeof YT !== 'undefined' && YT.Player) {
+            clearInterval(window.__ytPoll);
+            window.__ytPoll = null;
+            ytReady = true;
+            if (pendingVideoId) {
+              const id = pendingVideoId;
+              pendingVideoId = null;
+              initOrLoadPlayer(id);
+            }
+          }
+        }, 300);
+      }
+      return;
+    }
+    ytReady = true;
+    hidePlayerError();
+
+    // Player object created but not ready yet: remember the video, load it in onReady
+    if (ytPlayer && !playerIsReady) {
       pendingVideoId = videoId;
       return;
     }
@@ -186,17 +208,49 @@
         autoplay: 1,
         rel: 0,
         modestbranding: 1,
-        playsinline: 1
+        playsinline: 1,
+        origin: location.origin
       },
       events: {
         onReady: () => {
+          playerIsReady = true;
           startSyncLoop();
+          if (pendingVideoId) {
+            const id = pendingVideoId;
+            pendingVideoId = null;
+            ytPlayer.loadVideoById(id);
+          }
         },
         onStateChange: () => {
           startSyncLoop();
+        },
+        onError: (e) => {
+          showPlayerError(e && e.data);
         }
       }
     });
+  }
+
+  let playerIsReady = false;
+
+  function showPlayerError(code) {
+    const wrap = document.querySelector('.video-wrapper');
+    let box = document.getElementById('playerError');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'playerError';
+      box.className = 'player-error';
+      wrap.appendChild(box);
+    }
+    const blocked = code === 101 || code === 150;
+    const url = currentVideo ? (currentVideo.url || `https://www.youtube.com/watch?v=${currentVideo.videoId}`) : '#';
+    box.innerHTML = `<div><p>${blocked ? 'Chủ video này không cho phát trên web khác.' : 'Không phát được video này.'}</p><p>Hãy chọn video khác bên dưới (thử tìm thêm chữ <b>lyrics</b> hoặc <b>audio</b>) hoặc <a href="${url}" target="_blank" rel="noopener">mở trên YouTube ↗</a></p></div>`;
+    box.classList.remove('hidden');
+  }
+
+  function hidePlayerError() {
+    const box = document.getElementById('playerError');
+    if (box) box.classList.add('hidden');
   }
 
   // Slight karaoke lead (0.25s) so lyrics highlight right as the singer starts each line
