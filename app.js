@@ -245,6 +245,147 @@
     }
   }
 
+  // Detect static hosting (GitHub Pages / file://) where /api/* backend isn't running
+  const isStaticHost =
+    location.hostname.endsWith('github.io') ||
+    location.protocol === 'file:';
+
+  const PIPED_INSTANCES = [
+    'https://api.piped.private.coffee',
+    'https://pipedapi.kavin.rocks',
+    'https://pipedapi.leptons.xyz'
+  ];
+
+  function extractVideoId(input) {
+    if (!input) return null;
+    const trimmed = input.trim();
+    const patterns = [
+      /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+      /^([a-zA-Z0-9_-]{11})$/
+    ];
+    for (const regex of patterns) {
+      const match = trimmed.match(regex);
+      if (match) return match[1];
+    }
+    return null;
+  }
+
+  function cleanTrackQuery(rawTitle) {
+    if (!rawTitle) return '';
+    return rawTitle
+      .replace(/\[.*?\]/g, ' ')
+      .replace(/\(.*?(official|mv|video|audio|lyric|karaoke|hd|4k|live|ver|version|prod|feat|ft\.|cover|remix).*?\)/gi, ' ')
+      .replace(/\b(official\s*(music\s*)?video|official\s*mv|official\s*audio|lyrics?\s*video|karaoke|mv|hd|4k|m\/v)\b/gi, ' ')
+      .replace(/[|•·🔥🎵🎶✨❤️💔⭐]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  async function searchYouTubeClientSide(q) {
+    // 1. Direct YouTube URL / video ID
+    const directId = extractVideoId(q);
+    if (directId && (q.includes('youtu') || q.length === 11)) {
+      let title = `YouTube Video (${directId})`;
+      let author = 'YouTube';
+      try {
+        const oe = await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${directId}`);
+        if (oe.ok) {
+          const info = await oe.json();
+          if (info.title) title = info.title;
+          if (info.author_name) author = info.author_name;
+        }
+      } catch {}
+      return [{
+        videoId: directId,
+        title,
+        author,
+        duration: '',
+        views: 0,
+        thumbnail: `https://i.ytimg.com/vi/${directId}/hqdefault.jpg`,
+        url: `https://www.youtube.com/watch?v=${directId}`
+      }];
+    }
+
+    // 2. Search via public CORS-enabled Piped API instances
+    for (const base of PIPED_INSTANCES) {
+      try {
+        const resp = await fetch(`${base}/search?q=${encodeURIComponent(q)}&filter=videos`);
+        if (!resp.ok) continue;
+        const data = await resp.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        const videos = items
+          .filter((it) => it.url && it.url.includes('v='))
+          .slice(0, 16)
+          .map((it) => {
+            const m = it.url.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+            const videoId = m ? m[1] : '';
+            return {
+              videoId,
+              title: it.title || 'YouTube Video',
+              author: it.uploaderName || 'YouTube',
+              duration: it.duration > 0 ? formatTime(it.duration) : '',
+              views: it.views || 0,
+              thumbnail: videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : (it.thumbnail || ''),
+              url: videoId ? `https://www.youtube.com/watch?v=${videoId}` : ''
+            };
+          })
+          .filter((v) => v.videoId);
+        if (videos.length > 0) return videos;
+      } catch {
+        // Try next instance
+      }
+    }
+    throw new Error('Không thể tìm kiếm YouTube lúc này. Bạn có thể dán thẳng link YouTube vào ô tìm kiếm nhé!');
+  }
+
+  async function queryLrclibDirect(queryText) {
+    const resp = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(queryText)}`);
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return Array.isArray(data) ? data : [];
+  }
+
+  async function fetchLyricsClientSide(rawQuery, author = '') {
+    const cleaned = cleanTrackQuery(rawQuery);
+    const candidates = [];
+    if (cleaned) candidates.push(cleaned);
+    if (rawQuery !== cleaned) candidates.push(rawQuery);
+
+    const dashParts = cleaned.split(/\s*[-–—]\s*/).map((s) => s.trim()).filter(Boolean);
+    if (dashParts.length >= 2) {
+      candidates.push(`${dashParts[0]} ${dashParts[1]}`);
+      candidates.push(dashParts[1]);
+      candidates.push(dashParts[0]);
+    } else if (author && !cleaned.toLowerCase().includes(author.toLowerCase())) {
+      const cleanAuthor = author.replace(/\s*-\s*Topic$/i, '').replace(/Official/gi, '').trim();
+      if (cleanAuthor) candidates.push(`${cleaned} ${cleanAuthor}`);
+    }
+
+    const unique = [...new Set(candidates.filter((s) => s.length >= 2))];
+    let tracks = [];
+    for (const q of unique) {
+      const found = await queryLrclibDirect(q);
+      if (found.length > 0) {
+        tracks = found;
+        break;
+      }
+    }
+
+    return tracks
+      .filter((t) => t.syncedLyrics || t.plainLyrics)
+      .sort((a, b) => (b.syncedLyrics ? 1 : 0) - (a.syncedLyrics ? 1 : 0))
+      .slice(0, 10)
+      .map((t) => ({
+        id: t.id,
+        trackName: t.trackName,
+        artistName: t.artistName,
+        albumName: t.albumName,
+        duration: t.duration,
+        syncedLyrics: t.syncedLyrics || '',
+        plainLyrics: t.plainLyrics || ''
+      }));
+  }
+
   // Search YouTube
   async function searchYouTube(query) {
     const q = query.trim();
@@ -258,11 +399,19 @@
     resultsGrid.innerHTML = '';
 
     try {
-      const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || 'Lỗi tìm kiếm');
+      let results = [];
+      if (!isStaticHost) {
+        const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+        if (resp.ok) {
+          const data = await resp.json();
+          results = data.results || [];
+        } else {
+          results = await searchYouTubeClientSide(q);
+        }
+      } else {
+        results = await searchYouTubeClientSide(q);
+      }
 
-      const results = data.results || [];
       resultsStatus.classList.add('hidden');
       resultsCount.textContent = `${results.length} video`;
 
@@ -370,13 +519,20 @@
     `;
 
     try {
-      const params = new URLSearchParams({ q: query });
-      if (author) params.set('author', author);
-      const resp = await fetch(`/api/lyrics?${params.toString()}`);
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || 'Lỗi tải lời bài hát');
+      if (!isStaticHost) {
+        const params = new URLSearchParams({ q: query });
+        if (author) params.set('author', author);
+        const resp = await fetch(`/api/lyrics?${params.toString()}`);
+        if (resp.ok) {
+          const data = await resp.json();
+          lyricsTracks = data.tracks || [];
+        } else {
+          lyricsTracks = await fetchLyricsClientSide(query, author);
+        }
+      } else {
+        lyricsTracks = await fetchLyricsClientSide(query, author);
+      }
 
-      lyricsTracks = data.tracks || [];
       if (lyricsTracks.length === 0) {
         lyricsBadge.textContent = 'Không tìm thấy';
         lyricsBody.innerHTML = `
