@@ -866,6 +866,8 @@ html, body {
 
 /* Synced Lyric Lines */
 .lyric-line {
+  position: relative;
+  overflow: hidden;
   font-size: var(--lyrics-size);
   line-height: 1.55;
   padding: 8px 12px;
@@ -873,7 +875,7 @@ html, body {
   border-radius: 10px;
   color: var(--text-muted);
   cursor: pointer;
-  transition: color 0.2s, background 0.2s, transform 0.2s;
+  transition: color 0.15s, background 0.15s, transform 0.15s;
 }
 
 .lyric-line:hover {
@@ -888,10 +890,25 @@ html, body {
 .lyric-line.active {
   color: #ffffff;
   font-weight: 700;
-  background: linear-gradient(90deg, rgba(255, 77, 109, 0.2), rgba(124, 92, 255, 0.1));
+  background: rgba(255, 77, 109, 0.12);
   border-left: 3px solid var(--accent);
   transform: scale(1.015);
   transform-origin: left center;
+}
+
+.lyric-line.active::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: var(--line-progress, 0%);
+  background: linear-gradient(90deg, rgba(255, 77, 109, 0.28), rgba(124, 92, 255, 0.22));
+  pointer-events: none;
+  z-index: 0;
+}
+
+.lyric-line > span {
+  position: relative;
+  z-index: 1;
 }
 
 .lyric-time {
