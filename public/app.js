@@ -744,9 +744,87 @@
       return;
     }
 
-    // Otherwise auto-fetch lyrics
+    // Otherwise auto-fetch lyrics (YouTube captions first = perfectly synced with the singer)
     lyricsSearchInput.value = video.title;
-    fetchLyrics(video.title, video.author);
+    loadLyricsForVideo(video);
+  }
+
+  // ---------- Auto sync with the singer ----------
+  const API_BASE = isStaticHost
+    ? (window.SINGTUBE_API || 'https://indoor-very-petersburg-hypothetical.trycloudflare.com')
+    : '';
+  let currentAsr = null;
+
+  async function fetchCaptions(videoId) {
+    if (isStaticHost && !API_BASE) return null;
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 7000);
+      const resp = await fetch(`${API_BASE}/api/captions?videoId=${encodeURIComponent(videoId)}`, {
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if (!resp.ok) return null;
+      return await resp.json();
+    } catch {
+      return null;
+    }
+  }
+
+  async function loadLyricsForVideo(video) {
+    lyricsBadge.textContent = 'Đang tìm...';
+    lyricsBadge.className = 'lyrics-badge';
+    const caps = await fetchCaptions(video.videoId);
+    if (currentVideo !== video) return;
+
+    if (caps && caps.kind === 'manual' && caps.lines && caps.lines.length >= 4) {
+      currentAsr = null;
+      lyricsTracks = [];
+      currentTrackDuration = 0;
+      activeLineIndex = -1;
+      parsedLrc = caps.lines.map((l) => ({ time: l.time, text: l.text }));
+      syncOffset = 0;
+      offsetVal.textContent = '0.0s';
+      introHint.classList.add('hidden');
+      renderSyncedLines(parsedLrc, '🎯 Phụ đề YouTube • Khớp 100%');
+      return;
+    }
+
+    currentAsr = caps && caps.kind === 'asr' && caps.lines && caps.lines.length >= 4 ? caps.lines : null;
+    await fetchLyrics(video.title, video.author);
+  }
+
+  function wordsOf(s) {
+    return normalizeForMatch(s).split(' ').filter(Boolean);
+  }
+
+  // Compare lyric lines with YouTube auto-captions (speech recognition of the singer) to find the offset
+  function autoAlignWithAsr(lrc, asr) {
+    const asrWords = asr.map((a) => new Set(wordsOf(a.text)));
+    const diffs = [];
+    for (const line of lrc) {
+      const w = wordsOf(line.text);
+      if (w.length < 3) continue;
+      let best = 0;
+      let bestTime = null;
+      for (let i = 0; i < asr.length; i++) {
+        let hits = 0;
+        for (const x of w) if (asrWords[i].has(x)) hits++;
+        const score = hits / w.length;
+        if (score > best) {
+          best = score;
+          bestTime = asr[i].time;
+        }
+      }
+      if (best >= 0.5 && bestTime !== null) diffs.push(bestTime - line.time);
+    }
+    if (diffs.length < 3) return null;
+    const sorted = [...diffs].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    const inliers = diffs.filter((d) => Math.abs(d - median) <= 2);
+    if (inliers.length < 3) return null;
+    const mean = inliers.reduce((s, d) => s + d, 0) / inliers.length;
+    return Math.round(-mean * 10) / 10;
   }
 
   // Fetch lyrics from backend
@@ -798,6 +876,20 @@
         lyricsTracks = [...top, ...lyricsTracks.slice(3)];
       }
       renderLyricsTrack(lyricsTracks[0]);
+
+      // Auto-align LRC timing with the singer using YouTube auto-captions
+      if (currentAsr && parsedLrc.length > 0 && currentVideo && typeof syncOffsetMap[currentVideo.videoId] !== 'number') {
+        const off = autoAlignWithAsr(parsedLrc, currentAsr);
+        if (off !== null) {
+          syncOffset = off;
+          offsetVal.textContent = `${off > 0 ? '+' : ''}${off.toFixed(1)}s`;
+          introHint.classList.add('hidden');
+          lyricsBadge.textContent = '🤖 Tự khớp theo giọng hát';
+          lyricsBadge.className = 'lyrics-badge synced';
+          activeLineIndex = -2;
+          syncLyricsNow();
+        }
+      }
     } catch (err) {
       lyricsBadge.textContent = 'Lỗi';
       lyricsBody.innerHTML = `
