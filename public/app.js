@@ -4,7 +4,8 @@
   let ytPlayer = null;
   let ytReady = false;
   let pendingVideoId = null;
-  let syncTimer = null;
+  let syncRafId = null;
+  let currentTrackDuration = 0;
 
   let currentVideo = null;
   let lyricsTracks = [];
@@ -195,12 +196,15 @@
     });
   }
 
+  // Slight karaoke lead (0.25s) so lyrics highlight right as the singer starts each line
+  const KARAOKE_LEAD = 0.25;
+
   function syncLyricsNow() {
     if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
     if (parsedLrc.length === 0) return;
 
     const currentTime = ytPlayer.getCurrentTime();
-    const adjustedTime = currentTime + syncOffset;
+    const adjustedTime = currentTime + syncOffset + KARAOKE_LEAD;
     let idx = -1;
     for (let i = 0; i < parsedLrc.length; i++) {
       if (adjustedTime >= parsedLrc[i].time) {
@@ -212,29 +216,44 @@
     if (idx !== activeLineIndex) {
       updateActiveLyricLine(idx);
     }
+
+    // Update real-time karaoke sweep progress bar on the active line
+    if (idx >= 0) {
+      const activeNode = lyricsBody.children[idx];
+      if (activeNode && activeNode.classList.contains('lyric-line')) {
+        const lineStart = parsedLrc[idx].time;
+        const lineEnd = idx + 1 < parsedLrc.length ? parsedLrc[idx + 1].time : lineStart + 5;
+        const span = Math.max(0.4, lineEnd - lineStart);
+        const pct = Math.max(0, Math.min(100, ((adjustedTime - lineStart) / span) * 100));
+        activeNode.style.setProperty('--line-progress', `${pct.toFixed(1)}%`);
+      }
+    }
   }
 
   function startSyncLoop() {
-    if (syncTimer) clearInterval(syncTimer);
-    syncTimer = setInterval(() => {
-      if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
-      const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+    if (syncRafId) cancelAnimationFrame(syncRafId);
 
-      const currentTime = ytPlayer.getCurrentTime();
+    const tick = () => {
+      if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+        const state = ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1;
+        const currentTime = ytPlayer.getCurrentTime();
 
-      // Handle A-B loop only when playing
-      if (state === 1 && loopA !== null && loopB !== null && loopB > loopA) {
-        if (currentTime >= loopB || currentTime < loopA - 0.5) {
-          ytPlayer.seekTo(loopA, true);
-          return;
+        // Handle A-B loop only when playing
+        if (state === 1 && loopA !== null && loopB !== null && loopB > loopA) {
+          if (currentTime >= loopB || currentTime < loopA - 0.5) {
+            ytPlayer.seekTo(loopA, true);
+          }
+        }
+
+        // Sync lyrics in real time during play, pause, or buffering
+        if (state === 1 || state === 2 || state === 3) {
+          syncLyricsNow();
         }
       }
+      syncRafId = requestAnimationFrame(tick);
+    };
 
-      // Sync lyrics during play, pause, or buffering so scrubbing updates immediately
-      if (state === 1 || state === 2 || state === 3) {
-        syncLyricsNow();
-      }
-    }, 100);
+    syncRafId = requestAnimationFrame(tick);
   }
 
   function updateActiveLyricLine(newIdx) {
@@ -726,15 +745,26 @@
 
   function renderLyricsTrack(track) {
     activeLineIndex = -1;
+    currentTrackDuration = Number(track.duration) || 0;
     if (track.syncedLyrics) {
       parsedLrc = parseLrc(track.syncedLyrics);
       if (parsedLrc.length > 0) {
         renderSyncedLines(parsedLrc, '⚡ Đồng bộ');
+        checkMvDurationMismatch();
         return;
       }
     }
     parsedLrc = [];
     renderPlainLyrics(track.plainLyrics || '', '📄 Lời thường');
+  }
+
+  function checkMvDurationMismatch() {
+    if (!currentVideo || !currentTrackDuration) return;
+    if (typeof syncOffsetMap[currentVideo.videoId] === 'number') return; // User already synced this video
+    const videoDur = (ytPlayer && ytPlayer.getDuration ? ytPlayer.getDuration() : 0) || currentVideo.seconds || 0;
+    if (videoDur > 0 && Math.abs(videoDur - currentTrackDuration) >= 8) {
+      lyricsBadge.textContent = '⚡ MV có intro • Bấm Khớp lời';
+    }
   }
 
   function renderCustomOrRawLyrics(rawText, isCustom = false) {
