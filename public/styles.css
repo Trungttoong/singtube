@@ -736,6 +736,29 @@ html, body {
   color: #fff;
 }
 
+.tap-sync-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(45, 212, 191, 0.14);
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  color: #ccfbf1;
+  font-size: 12px;
+}
+
+.lyrics-body.sync-picking .lyric-line {
+  border: 1px dashed rgba(45, 212, 191, 0.35);
+}
+
+.lyrics-body.sync-picking .lyric-line:hover {
+  background: rgba(45, 212, 191, 0.2);
+  border-color: var(--success);
+  color: #fff;
+}
+
 /* Lyrics Editor */
 .lyrics-editor {
   padding: 14px 16px;
@@ -805,6 +828,7 @@ html, body {
 .lyrics-body {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px 20px 80px;
   scroll-behavior: smooth;
 }

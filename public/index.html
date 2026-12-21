@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -164,6 +164,10 @@
               <button type="button" class="ctrl-btn" id="offsetIncBtn">+0.5s</button>
             </div>
 
+            <button type="button" class="ctrl-btn" id="tapSyncBtn" title="Khớp lời với nhạc chỉ bằng 1 lần chạm">
+              🎯 Khớp lời
+            </button>
+
             <button type="button" class="ctrl-btn active" id="autoScrollBtn" title="Tự động cuộn theo câu đang hát">
               Tự cuộn: Bật
             </button>
@@ -171,6 +175,11 @@
             <button type="button" class="ctrl-btn" id="editLyricsBtn" title="Tự dán hoặc sửa lời bài hát">
               ✏️ Sửa lời
             </button>
+          </div>
+
+          <div class="tap-sync-banner hidden" id="tapSyncBanner">
+            <span>🎯 Đang bật chế độ khớp: <b>Bấm vào đúng câu bạn đang nghe</b> trong video để đồng bộ cả bài!</span>
+            <button type="button" class="ctrl-btn" id="cancelTapSyncBtn">Hủy</button>
           </div>
         </div>
 
@@ -200,6 +209,6 @@
 
   <!-- YouTube IFrame API -->
   <script src="https://www.youtube.com/iframe_api"></script>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
