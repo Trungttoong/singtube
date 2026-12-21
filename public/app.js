@@ -42,8 +42,6 @@
   const lyricsBadge = document.getElementById('lyricsBadge');
   const lyricsSearchForm = document.getElementById('lyricsSearchForm');
   const lyricsSearchInput = document.getElementById('lyricsSearchInput');
-  const lyricsVersionRow = document.getElementById('lyricsVersionRow');
-  const lyricsVersionSelect = document.getElementById('lyricsVersionSelect');
   const lyricsBody = document.getElementById('lyricsBody');
   const syncControlGroup = document.getElementById('syncControlGroup');
 
@@ -624,7 +622,6 @@
 
     // Check custom saved lyrics first
     if (customLyricsMap[video.videoId]) {
-      lyricsVersionRow.classList.add('hidden');
       lyricsSearchInput.value = video.title;
       renderCustomOrRawLyrics(customLyricsMap[video.videoId], true);
       return;
@@ -639,7 +636,6 @@
   async function fetchLyrics(query, author = '') {
     lyricsBadge.textContent = 'Đang tìm...';
     lyricsBadge.className = 'lyrics-badge';
-    lyricsVersionRow.classList.add('hidden');
     parsedLrc = [];
     activeLineIndex = -1;
 
@@ -675,21 +671,6 @@
           </div>
         `;
         return;
-      }
-
-      // Populate version dropdown
-      if (lyricsTracks.length > 1) {
-        lyricsVersionSelect.innerHTML = '';
-        lyricsTracks.forEach((t, idx) => {
-          const opt = document.createElement('option');
-          opt.value = String(idx);
-          const tag = t.syncedLyrics ? '⚡ Đồng bộ' : '📄 Thường';
-          opt.textContent = `${t.trackName} — ${t.artistName} (${tag})`;
-          lyricsVersionSelect.appendChild(opt);
-        });
-        lyricsVersionRow.classList.remove('hidden');
-      } else {
-        lyricsVersionRow.classList.add('hidden');
       }
 
       renderLyricsTrack(lyricsTracks[0]);
@@ -837,13 +818,6 @@
     if (q) fetchLyrics(q);
   });
 
-  lyricsVersionSelect.addEventListener('change', () => {
-    const idx = Number(lyricsVersionSelect.value);
-    if (lyricsTracks[idx]) {
-      renderLyricsTrack(lyricsTracks[idx]);
-    }
-  });
-
   fontDecBtn.addEventListener('click', () => {
     fontSize = Math.max(14, fontSize - 2);
     applyFontSize();
@@ -877,8 +851,7 @@
       if (currentVideo && customLyricsMap[currentVideo.videoId]) {
         lyricsTextarea.value = customLyricsMap[currentVideo.videoId];
       } else if (lyricsTracks.length > 0) {
-        const idx = Number(lyricsVersionSelect.value) || 0;
-        const t = lyricsTracks[idx] || lyricsTracks[0];
+        const t = lyricsTracks[0];
         lyricsTextarea.value = t.syncedLyrics || t.plainLyrics || '';
       } else {
         lyricsTextarea.value = '';
@@ -899,7 +872,6 @@
       saveJson('singtube_custom_lyrics', customLyricsMap);
     }
     lyricsEditor.classList.add('hidden');
-    lyricsVersionRow.classList.add('hidden');
     renderCustomOrRawLyrics(text, true);
   });
 
