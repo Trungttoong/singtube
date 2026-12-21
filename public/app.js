@@ -70,6 +70,18 @@
 
   const seekBackBtn = document.getElementById('seekBackBtn');
   const seekFwdBtn = document.getElementById('seekFwdBtn');
+  const videoWrapper = document.getElementById('videoWrapper');
+  const videoOverlay = document.getElementById('videoOverlay');
+  const videoControlsBar = document.getElementById('videoControlsBar');
+  const centerPlayBtn = document.getElementById('centerPlayBtn');
+  const playPauseBtn = document.getElementById('playPauseBtn');
+  const muteBtn = document.getElementById('muteBtn');
+  const videoTimeText = document.getElementById('videoTimeText');
+  const seekBarWrap = document.getElementById('seekBarWrap');
+  const seekBarFill = document.getElementById('seekBarFill');
+  const ccToggleBtn = document.getElementById('ccToggleBtn');
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
+  let ccEnabled = false;
   const speedPills = document.getElementById('speedPills');
   const setPointABtn = document.getElementById('setPointABtn');
   const setPointBBtn = document.getElementById('setPointBBtn');
@@ -206,6 +218,9 @@
       videoId,
       playerVars: {
         autoplay: 1,
+        controls: 0,
+        cc_load_policy: 0,
+        iv_load_policy: 3,
         rel: 0,
         modestbranding: 1,
         playsinline: 1,
@@ -214,6 +229,7 @@
       events: {
         onReady: () => {
           playerIsReady = true;
+          applyCcState();
           startSyncLoop();
           if (pendingVideoId) {
             const id = pendingVideoId;
@@ -221,7 +237,11 @@
             ytPlayer.loadVideoById(id);
           }
         },
-        onStateChange: () => {
+        onStateChange: (e) => {
+          updatePlayerOverlayUI();
+          if (e && e.data === 1 && !ccEnabled) {
+            try { ytPlayer.unloadModule('captions'); } catch {}
+          }
           startSyncLoop();
         },
         onError: (e) => {
@@ -229,6 +249,35 @@
         }
       }
     });
+  }
+
+  function applyCcState() {
+    ccToggleBtn.classList.toggle('active', ccEnabled);
+    if (!ytPlayer || !playerIsReady) return;
+    try {
+      if (ccEnabled) {
+        ytPlayer.loadModule('captions');
+        ytPlayer.setOption('captions', 'track', { languageCode: 'vi' });
+      } else {
+        ytPlayer.unloadModule('captions');
+      }
+    } catch {}
+  }
+
+  function updatePlayerOverlayUI() {
+    if (!ytPlayer || typeof ytPlayer.getPlayerState !== 'function') return;
+    const isPlaying = ytPlayer.getPlayerState() === 1;
+    centerPlayBtn.textContent = isPlaying ? '⏸' : '▶';
+    playPauseBtn.textContent = isPlaying ? '⏸' : '▶';
+    if (typeof ytPlayer.isMuted === 'function') {
+      muteBtn.textContent = ytPlayer.isMuted() ? '🔇' : '🔊';
+    }
+    const cur = typeof ytPlayer.getCurrentTime === 'function' ? ytPlayer.getCurrentTime() : 0;
+    const dur = typeof ytPlayer.getDuration === 'function' ? ytPlayer.getDuration() : 0;
+    videoTimeText.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+    if (dur > 0) {
+      seekBarFill.style.width = `${Math.min(100, (cur / dur) * 100).toFixed(2)}%`;
+    }
   }
 
   let playerIsReady = false;
@@ -305,6 +354,7 @@
         // Sync lyrics in real time during play, pause, or buffering
         if (state === 1 || state === 2 || state === 3) {
           syncLyricsNow();
+          updatePlayerOverlayUI();
         }
       }
       syncRafId = requestAnimationFrame(tick);
@@ -1127,6 +1177,67 @@
     }
     lyricsEditor.classList.add('hidden');
     renderCustomOrRawLyrics(text, true);
+  });
+
+  // Video Overlay Controls (auto-hide on mouseout + CC toggle)
+  function togglePlayPause() {
+    if (!ytPlayer || typeof ytPlayer.getPlayerState !== 'function') return;
+    if (ytPlayer.getPlayerState() === 1) {
+      ytPlayer.pauseVideo();
+    } else {
+      ytPlayer.playVideo();
+    }
+  }
+
+  videoOverlay.addEventListener('click', (e) => {
+    if (e.target.closest('.video-controls-bar')) return;
+    togglePlayPause();
+  });
+
+  videoControlsBar.addEventListener('click', (e) => {
+    e.stopPropagation();
+  });
+
+  centerPlayBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    togglePlayPause();
+  });
+
+  playPauseBtn.addEventListener('click', () => {
+    togglePlayPause();
+  });
+
+  muteBtn.addEventListener('click', () => {
+    if (!ytPlayer || typeof ytPlayer.isMuted !== 'function') return;
+    if (ytPlayer.isMuted()) {
+      ytPlayer.unMute();
+    } else {
+      ytPlayer.mute();
+    }
+    updatePlayerOverlayUI();
+  });
+
+  seekBarWrap.addEventListener('click', (e) => {
+    if (!ytPlayer || typeof ytPlayer.getDuration !== 'function') return;
+    const dur = ytPlayer.getDuration();
+    if (!dur) return;
+    const rect = seekBarWrap.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    ytPlayer.seekTo(ratio * dur, true);
+    updatePlayerOverlayUI();
+  });
+
+  ccToggleBtn.addEventListener('click', () => {
+    ccEnabled = !ccEnabled;
+    applyCcState();
+  });
+
+  fullscreenBtn.addEventListener('click', () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else if (videoWrapper.requestFullscreen) {
+      videoWrapper.requestFullscreen().catch(() => {});
+    }
   });
 
   // Video Practice Controls
