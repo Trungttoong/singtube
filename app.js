@@ -92,6 +92,31 @@
   const savedBar = document.getElementById('savedBar');
   const closeSavedBtn = document.getElementById('closeSavedBtn');
   const savedList = document.getElementById('savedList');
+  const mobileNav = document.getElementById('mobileNav');
+  const isTouchDevice = window.matchMedia('(hover: none)').matches;
+  let overlayHideTimer = null;
+
+  function setMobileView(view) {
+    document.body.dataset.mobileView = view;
+    if (mobileNav) {
+      mobileNav.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.view === view);
+      });
+    }
+    if (view === 'saved') {
+      renderSavedList();
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function showTouchControlsTemporarily() {
+    if (!videoWrapper) return;
+    videoWrapper.classList.add('controls-visible');
+    if (overlayHideTimer) clearTimeout(overlayHideTimer);
+    overlayHideTimer = setTimeout(() => {
+      videoWrapper.classList.remove('controls-visible');
+    }, 3000);
+  }
 
   // Helpers
   function loadJson(key, fallback) {
@@ -784,6 +809,11 @@
     // Reset practice controls & load any saved sync offset for this video
     resetPracticeControls();
 
+    // On mobile phones, switch straight to the Lyrics + Video singing view
+    if (window.innerWidth <= 980) {
+      setMobileView('lyrics');
+    }
+
     // Load YouTube player
     initOrLoadPlayer(video.videoId);
 
@@ -1085,14 +1115,24 @@
   // Event Listeners
   searchForm.addEventListener('submit', (e) => {
     e.preventDefault();
+    if (window.innerWidth <= 980) setMobileView('search');
     searchYouTube(searchInput.value);
   });
 
   document.querySelectorAll('.chip').forEach((chip) => {
     chip.addEventListener('click', () => {
+      if (window.innerWidth <= 980) setMobileView('search');
       searchYouTube(chip.dataset.query);
     });
   });
+
+  if (mobileNav) {
+    mobileNav.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mobile-nav-btn');
+      if (!btn) return;
+      setMobileView(btn.dataset.view);
+    });
+  }
 
   document.getElementById('brandHome').addEventListener('click', () => {
     searchInput.focus();
@@ -1191,11 +1231,21 @@
 
   videoOverlay.addEventListener('click', (e) => {
     if (e.target.closest('.video-controls-bar')) return;
+    if (isTouchDevice) {
+      if (!videoWrapper.classList.contains('controls-visible')) {
+        showTouchControlsTemporarily();
+        return;
+      }
+      togglePlayPause();
+      showTouchControlsTemporarily();
+      return;
+    }
     togglePlayPause();
   });
 
   videoControlsBar.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (isTouchDevice) showTouchControlsTemporarily();
   });
 
   centerPlayBtn.addEventListener('click', (e) => {
@@ -1323,6 +1373,7 @@
   });
 
   // Init
+  setMobileView('search');
   applyFontSize();
   updateOffsetUI();
 })();
