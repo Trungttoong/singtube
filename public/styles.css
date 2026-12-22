@@ -366,7 +366,8 @@ html, body {
 }
 
 .video-wrapper:hover .video-overlay,
-.video-wrapper:focus-within .video-overlay {
+.video-wrapper:focus-within .video-overlay,
+.video-wrapper.controls-visible .video-overlay {
   opacity: 1;
 }
 
@@ -1078,27 +1079,314 @@ html, body {
   color: #e6eaf5;
 }
 
-/* Responsive */
-@media (max-width: 980px) {
-  .workspace {
-    grid-template-columns: 1fr;
-    padding: 14px;
-  }
+/* Mobile Bottom Navigation (hidden on desktop) */
+.mobile-nav {
+  display: none;
+}
 
-  .right-col {
-    position: static;
-    height: 62vh;
-    min-height: 420px;
+/* Responsive Mobile App Layout */
+@media (max-width: 980px) {
+  body {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    -webkit-tap-highlight-color: transparent;
   }
 
   .topbar {
     flex-wrap: wrap;
-    padding: 10px 14px;
+    gap: 10px;
+    padding: calc(8px + env(safe-area-inset-top)) 12px 10px;
+  }
+
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
+    border-radius: 10px;
+  }
+
+  .brand-name {
+    font-size: 16px;
+  }
+
+  .brand-tag {
+    display: none;
+  }
+
+  .topbar-actions {
+    display: none;
   }
 
   .search-form {
     order: 3;
     flex-basis: 100%;
     max-width: none;
+  }
+
+  .search-input,
+  .lyrics-search-input {
+    font-size: 16px; /* Prevent iOS Safari zoom on focus */
+  }
+
+  .search-input {
+    padding: 9px 14px;
+  }
+
+  .search-btn {
+    padding: 0 16px;
+    font-size: 13px;
+  }
+
+  .workspace {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 10px 10px 16px;
+  }
+
+  .welcome-card {
+    padding: 18px 16px;
+    margin-bottom: 14px;
+  }
+
+  .welcome-card h1 {
+    font-size: 19px;
+  }
+
+  .welcome-card p {
+    font-size: 13px;
+    margin-bottom: 14px;
+  }
+
+  /* Compact player & swipeable practice controls */
+  .player-section {
+    margin-bottom: 10px;
+    border-radius: 12px;
+  }
+
+  .now-playing-bar {
+    padding: 10px 12px;
+  }
+
+  .current-title {
+    font-size: 14px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .current-sub {
+    font-size: 12px;
+  }
+
+  .fav-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .practice-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 10px;
+    padding: 8px 12px;
+  }
+
+  .practice-bar::-webkit-scrollbar,
+  .lyrics-controls::-webkit-scrollbar {
+    display: none;
+  }
+
+  .practice-group {
+    flex-shrink: 0;
+  }
+
+  .tool-btn {
+    padding: 6px 10px;
+    min-height: 32px;
+    white-space: nowrap;
+  }
+
+  /* Touch-friendly video overlay: do not rely on sticky :hover on touchscreens */
+  @media (hover: none) {
+    .video-wrapper:hover .video-overlay {
+      opacity: 0;
+    }
+    .video-wrapper.controls-visible .video-overlay {
+      opacity: 1;
+    }
+  }
+
+  .center-play-btn {
+    width: 52px;
+    height: 52px;
+    font-size: 20px;
+  }
+
+  /* Compact YouTube-mobile horizontal result cards */
+  .results-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .video-card {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px;
+    gap: 10px;
+  }
+
+  .thumb-wrap {
+    width: 136px;
+    flex-shrink: 0;
+    border-radius: 8px;
+  }
+
+  .video-card-body {
+    padding: 2px 4px 2px 0;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .video-card-title {
+    font-size: 13.5px;
+    margin-bottom: 4px;
+  }
+
+  /* Lyrics panel optimized for singing on phone */
+  .right-col {
+    position: static;
+    height: auto;
+  }
+
+  .lyrics-panel {
+    height: calc(100dvh - 335px);
+    min-height: 320px;
+    border-radius: 12px;
+  }
+
+  .lyrics-header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .lyrics-controls {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .lyrics-controls > * {
+    flex-shrink: 0;
+  }
+
+  .ctrl-btn {
+    padding: 6px 10px;
+    min-height: 32px;
+    white-space: nowrap;
+  }
+
+  .lyrics-body {
+    padding: 16px 12px 64px;
+  }
+
+  .lyric-line {
+    padding: 9px 10px;
+    line-height: 1.48;
+  }
+
+  .lyric-time {
+    font-size: 10px;
+    min-width: 32px;
+    margin-right: 7px;
+  }
+
+  /* Saved drawer full-width vertical list on mobile */
+  .saved-bar {
+    padding: 12px;
+  }
+
+  .saved-list {
+    flex-direction: column;
+    overflow-x: visible;
+    gap: 8px;
+  }
+
+  .saved-item {
+    flex: none;
+    width: 100%;
+  }
+
+  /* Mobile tab view switching */
+  body[data-mobile-view="search"] .right-col,
+  body[data-mobile-view="search"] .saved-bar {
+    display: none !important;
+  }
+
+  body[data-mobile-view="lyrics"] .welcome-card,
+  body[data-mobile-view="lyrics"] .results-section,
+  body[data-mobile-view="lyrics"] .saved-bar {
+    display: none !important;
+  }
+
+  body[data-mobile-view="saved"] .workspace {
+    display: none !important;
+  }
+
+  body[data-mobile-view="saved"] .saved-bar {
+    display: block !important;
+    min-height: calc(100dvh - 140px);
+    border-bottom: none;
+  }
+
+  body[data-mobile-view="saved"] .close-saved-btn {
+    display: none;
+  }
+
+  /* Bottom App Navigation Bar */
+  .mobile-nav {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    background: rgba(14, 17, 25, 0.94);
+    backdrop-filter: blur(16px);
+    border-top: 1px solid var(--border-strong);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    justify-content: space-around;
+  }
+
+  .mobile-nav-btn {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 0;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: color 0.15s, background 0.15s;
+  }
+
+  .mobile-nav-btn .mnav-icon {
+    font-size: 18px;
+    line-height: 1.1;
+  }
+
+  .mobile-nav-btn.active {
+    color: var(--accent);
+    background: rgba(255, 77, 109, 0.1);
   }
 }

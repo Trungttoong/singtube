@@ -1,0 +1,18 @@
+{
+  "name": "SingTube — Tập hát cùng lời",
+  "short_name": "SingTube",
+  "description": "Tìm bài hát YouTube và tập hát cùng lời bài hát đồng bộ",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0c0e14",
+  "theme_color": "#0c0e14",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
